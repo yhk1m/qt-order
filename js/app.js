@@ -35,6 +35,12 @@
   }
   const won = n => `${n.toLocaleString('ko-KR')}원`;
   const day = t => new Date(t).toLocaleDateString('ko-KR', { timeZone: 'Asia/Seoul', month: 'long', day: 'numeric', weekday: 'long' });
+  // 한국 날짜로 마감까지 남은 날. 5~3일은 노랑, 2일부터 당일까지는 빨강
+  function dday(close) {
+    const date = t => Math.floor((t + 9 * 36e5) / 864e5);
+    const left = date(close) - date(Date.now());
+    return h('span', { class: `dday${left <= 2 ? ' red' : left <= 5 ? ' yellow' : ''}` }, left <= 0 ? 'D-DAY' : `D-${left}`);
+  }
   function phoneView(v) {
     const d = v.replace(/\D/g, '').slice(0, 11);
     if (d.length < 4) return d;
@@ -223,7 +229,7 @@
 
     paint(true,
       h('h1', null, `${c.season} 책을 골라 주세요`),
-      h('p', { class: 'sub' }, `${day(c.close)}까지 신청할 수 있어요`),
+      h('p', { class: 'sub until' }, h('span', null, `${day(c.close)}까지 신청할 수 있어요`), dday(c.close)),
       api.demo && h('p', { class: 'notice' }, '연습 화면이에요. 실제로 신청되지 않아요'),
       c.notice && h('p', { class: 'notice' }, c.notice),
       staleNote, kinds, tip, list,

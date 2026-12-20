@@ -31,15 +31,17 @@ class Sheet {
     for (const k of ['setNumberFormat', 'setNumberFormats', 'setFontWeight', 'setBackground', 'setWrap']) range[k] = () => range;
     return range;
   }
+  deleteRow(r) { this.cells.splice(r - 1, 1); }
+  getName() { return this.name; }
   setFrozenRows() {} setColumnWidth() {} hideColumns() {}
 }
 
 export function makeServer() {
-  const sheets = new Map(), cache = new Map();
+  const sheets = new Map(), cache = new Map(), triggers = [], toasts = [], shop = { code: 200, html: '' };
   const ss = {
     getSheetByName: n => sheets.get(n) ?? null,
     insertSheet: n => { const s = new Sheet(n); sheets.set(n, s); return s; },
-    getNumSheets: () => sheets.size, setSpreadsheetTimeZone() {}, toast() {},
+    getNumSheets: () => sheets.size, setSpreadsheetTimeZone() {}, toast: t => toasts.push(t),
   };
   const fmt = (d, _tz, p) => {
     const k = new Date(d.getTime() + 9 * 36e5).toISOString();
@@ -51,12 +53,17 @@ export function makeServer() {
     CacheService: { getScriptCache: () => ({ get: k => cache.get(k) ?? null, put: (k, v) => cache.set(k, v), remove: k => cache.delete(k) }) },
     LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock() {} }) },
     Utilities: { formatDate: fmt },
+    UrlFetchApp: { fetch: () => ({ getResponseCode: () => shop.code, getContentText: () => shop.html }) },
+    ScriptApp: {
+      getProjectTriggers: () => triggers.map(f => ({ getHandlerFunction: () => f })),
+      newTrigger: f => ({ forSpreadsheet: () => ({ onEdit: () => ({ create: () => triggers.push(f) }) }) }),
+    },
     ContentService: { MimeType: { JSON: 'json' }, createTextOutput: t => ({ text: t, setMimeType() { return this; } }) },
   });
   vm.runInContext(source, ctx);
   ctx.setup();
   return {
-    sheets, ctx,
+    sheets, ctx, shop, triggers, toasts,
     get: () => JSON.parse(ctx.doGet().text),
     post: body => JSON.parse(ctx.doPost({ postData: { contents: typeof body === 'string' ? body : JSON.stringify(body) } }).text),
     /** 담당자가 설정 시트를 고친 것처럼 */

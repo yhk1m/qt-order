@@ -10,11 +10,19 @@ var ORDER_HEAD = ['신청번호', '신청 일시', '월호', '구분', '이름',
 var ITEM_HEAD = ['신청번호', '월호', '책', '권수', '단가', '금액', '상태'];
 var BOOK_HEAD = ['책 이름', '대상', '가격', '표지 주소', '판매'];
 var MAX_QTY = 50;
+var SHOP_HOST = 'https://www.qtm.or.kr/';
+var SHOP_URL = SHOP_HOST + 'shop/list.php?ca_id=30';   // 큐티엠 쇼핑몰 정기간행물 목록
+var SAMPLE_BOOKS = [
+  ['예시 장년 QT', '장년', 5000, '', true],
+  ['예시 청소년 QT', '중고등부', 4500, '', true],
+  ['예시 어린이 QT', '초등부', 4000, '', true]
+];
 
 /* ---------- 시트 메뉴와 처음 설정 ---------- */
 
 function onOpen() {
-  SpreadsheetApp.getUi().createMenu('QT 신청').addItem('처음 설정하기', 'setup').addToUi();
+  SpreadsheetApp.getUi().createMenu('QT 신청')
+    .addItem('이번 달 책 불러오기', 'importBooks').addSeparator().addItem('처음 설정하기', 'setup').addToUi();
 }
 
 /** 설정이나 책 목록을 고치면 신청 화면에 바로 반영되게 저장해 둔 값을 지운다 */
@@ -33,7 +41,7 @@ function setup() {
     var next = ym[1] === 12 ? [ym[0] + 1, 1] : [ym[0], ym[1] + 1];
     var close = new Date(Date.UTC(next[0], next[1] - 1, 1) - 3 * 86400000);
     var rows = [
-      ['월호', next[0] + '년 ' + next[1] + '월호', '달마다 바꿔 주세요. 예: 2027년 1월호'],
+      ['월호', next[0] + '년 ' + next[1] + '월호', '달마다 바꿔 주세요. 예: 2027년 1월호. 바꾸면 그 달 책 표지를 저절로 불러와요'],
       ['신청 시작', Utilities.formatDate(now, TZ, 'yyyy-MM-dd'), '이날 0시부터 받아요'],
       ['신청 마감', Utilities.formatDate(close, TZ, 'yyyy-MM-dd'), '이날 밤 12시까지 받아요'],
       ['은행', '예시은행', ''],
@@ -55,11 +63,7 @@ function setup() {
   makeSheet_(ss, SHEET.books, BOOK_HEAD, function (sh) {
     sh.getRange(2, 5, 30, 1).insertCheckboxes();
     sh.getRange(2, 3, 30, 1).setNumberFormat('#,##0');
-    sh.getRange(2, 1, 3, 5).setValues([
-      ['예시 장년 QT', '장년', 5000, '', true],
-      ['예시 청소년 QT', '중고등부', 4500, '', true],
-      ['예시 어린이 QT', '초등부', 4000, '', true]
-    ]);
+    sh.getRange(2, 1, SAMPLE_BOOKS.length, 5).setValues(SAMPLE_BOOKS);
     sh.setColumnWidth(1, 220);
     sh.setColumnWidth(4, 320);
   });
@@ -85,8 +89,9 @@ function setup() {
     sh.setColumnWidth(2, 140);
   });
 
+  addSeasonTrigger_(ss);
   CacheService.getScriptCache().remove('raw');
-  ss.toast('시트를 준비했어요. 설정과 책 목록을 바꿔 주세요.', 'QT 신청', 8);
+  ss.toast('시트를 준비했어요. 설정을 바꾸고 이번 달 책 불러오기를 눌러 주세요.', 'QT 신청', 8);
 }
 
 function makeSheet_(ss, name, head, fill) {
@@ -95,6 +100,120 @@ function makeSheet_(ss, name, head, fill) {
   sh.getRange(1, 1, 1, head.length).setValues([head]).setFontWeight('bold').setBackground('#f4f4f5');
   sh.setFrozenRows(1);
   fill(sh);
+}
+
+/* ---------- 큐티엠 쇼핑몰에서 이번 달 책 불러오기 ---------- */
+
+/** 메뉴에서 누를 때 */
+function importBooks() {
+  SpreadsheetApp.getUi().alert('이번 달 책 불러오기', importSafely_(), SpreadsheetApp.getUi().ButtonSet.OK);
+}
+
+/** 설정 시트의 월호를 바꾸면 저절로 불러온다. '처음 설정하기'가 트리거로 걸어 둔다 */
+function onSeasonEdit(e) {
+  var sh = e.range.getSheet();
+  if (sh.getName() !== SHEET.config || e.range.getColumn() > 2) return;
+  var touched = sh.getRange(e.range.getRow(), 1, e.range.getNumRows(), 1).getValues();
+  if (!touched.some(function (r) { return String(r[0]).trim() === '월호'; })) return;
+  SpreadsheetApp.getActive().toast(importSafely_(), '이번 달 책 불러오기', 15);
+}
+
+function addSeasonTrigger_(ss) {
+  var has = ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === 'onSeasonEdit'; });
+  if (!has) ScriptApp.newTrigger('onSeasonEdit').forSpreadsheet(ss).onEdit().create();
+}
+
+function importSafely_() {
+  try {
+    return importBooks_();
+  } catch (err) {
+    if (!err.code) console.error(err);
+    return err.code ? err.message : '큐티엠 쇼핑몰에서 책을 읽지 못했어요. 책 목록은 그대로 두었어요. 잠시 뒤 다시 눌러 주세요.';
+  }
+}
+
+/**
+ * 표지는 이번 달 것으로 바꾸고, 처음 보는 책은 판매를 끈 채로 더한다.
+ * 이미 있는 책의 가격과 판매 여부는 담당자가 정한 것이라 바꾸지 않고, 가격이 다르면 알려만 준다.
+ */
+function importBooks_() {
+  CacheService.getScriptCache().remove('raw');
+  var season = readRaw_(false).season;
+  var ym = season.match(/(\d{4})\D+(\d{1,2})/);
+  if (!ym) fail_('season', '설정 시트의 월호를 2027년 1월호처럼 적어 주세요.');
+
+  var res = UrlFetchApp.fetch(SHOP_URL, { muteHttpExceptions: true });
+  if (res.getResponseCode() !== 200) throw new Error('쇼핑몰 응답 ' + res.getResponseCode());
+  var all = parseShop_(res.getContentText('UTF-8'));
+  if (!all.length) throw new Error('쇼핑몰 화면 구조가 바뀜');
+  var found = all.filter(function (b) { return b.year === Number(ym[1]) && b.month === Number(ym[2]); });
+  if (!found.length) fail_('notyet', season + '가 아직 쇼핑몰에 없어요. 책 목록은 그대로 두었어요.');
+
+  var sh = sheet_(SHEET.books);
+  // 처음 설정이 넣어 둔 예시 책은 지운다
+  var rows = sh.getDataRange().getValues();
+  for (var i = rows.length - 1; i > 0; i--) {
+    if (SAMPLE_BOOKS.some(function (s) { return s[0] === rows[i][0]; })) sh.deleteRow(i + 1);
+  }
+  rows = sh.getDataRange().getValues();
+
+  var last = 1, updated = 0, priceDiff = [], gone = [], known = {};
+  for (var r = 1; r < rows.length; r++) {
+    var name = String(rows[r][0]).trim();
+    if (!name) continue;
+    last = r + 1;
+    known['b:' + name] = true;
+    var hit = found.filter(function (b) { return b.name === name; })[0];
+    if (hit) {
+      sh.getRange(r + 1, 4).setValue(hit.cover);
+      updated++;
+      if (rows[r][2] === '') sh.getRange(r + 1, 3).setValue(hit.price);
+      else if (Number(rows[r][2]) !== hit.price && Number(rows[r][2]) !== hit.listPrice) priceDiff.push(name);
+    } else if (String(rows[r][3]).indexOf(SHOP_HOST) === 0) {
+      // 지난달 표지가 이번 달 책처럼 보이지 않게 비운다. 직접 붙인 다른 주소는 그대로 둔다
+      sh.getRange(r + 1, 4).setValue('');
+      if (rows[r][4] === true) gone.push(name);
+    }
+  }
+  var fresh = found.filter(function (b) { return !known['b:' + b.name]; });
+  if (fresh.length) {
+    sh.getRange(last + 1, 5, fresh.length, 1).insertCheckboxes();
+    sh.getRange(last + 1, 3, fresh.length, 1).setNumberFormat('#,##0');
+    sh.getRange(last + 1, 1, fresh.length, 5).setValues(fresh.map(function (b) { return [b.name, b.target, b.price, b.cover, false]; }));
+  }
+  CacheService.getScriptCache().remove('raw');
+
+  var msg = [season + ' 표지를 ' + (updated + fresh.length) + '권 넣었어요.'];
+  if (fresh.length) msg.push('새로 더한 책 ' + fresh.length + '권은 판매가 꺼져 있어요. 신청받을 책의 판매 칸을 켜 주세요.');
+  if (priceDiff.length) msg.push('쇼핑몰과 가격이 다른 책: ' + priceDiff.join(', '));
+  if (gone.length) msg.push('이번 달에 찾지 못한 책: ' + gone.join(', '));
+  return msg.join('\n');
+}
+
+/** 상품 목록 HTML에서 이름, 월호, 가격, 표지를 꺼낸다 */
+function parseShop_(page) {
+  var seen = {};
+  return page.split('<li class="sct_li').slice(1).map(function (li) {
+    var img = li.match(/<img src="([^"]+)"[^>]*alt="([^"]*)"/);
+    var title = img && plain_(img[2]).match(/^(.*?)\s*(\d{4})년\s*(\d{1,2})월호/);
+    var prices = ((li.match(/class="sct_cost">([\s\S]*?)<\/div>/) || ['', ''])[1].match(/[\d,]+(?=원)/g) || [])
+      .map(function (p) { return Number(p.replace(/,/g, '')); });
+    if (!title || !prices.length || plain_(img[1]).indexOf(SHOP_HOST) !== 0) return null;
+    return {
+      name: title[1].replace(/\s*\(QTIN\)/g, '').replace(/^[\s=+\-@']+/, '').trim(),
+      year: Number(title[2]), month: Number(title[3]),
+      target: plain_((li.match(/class="sct_basic">([\s\S]*?)<\/div>/) || ['', ''])[1]).split(',')[0].replace(/^[\s=+\-@']+/, ''),
+      price: prices[0], listPrice: prices[prices.length - 1], cover: plain_(img[1])
+    };
+  }).filter(function (b) {
+    if (!b || !b.name || seen[b.name + b.year + b.month]) return false;
+    return (seen[b.name + b.year + b.month] = true);
+  });
+}
+
+function plain_(s) {
+  return s.replace(/<[^>]*>/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#0?39;/g, "'")
+    .replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
 }
 
 /* ---------- 웹에서 부르는 곳 ---------- */

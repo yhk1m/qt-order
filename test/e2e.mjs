@@ -157,6 +157,16 @@ try {
   await see('신청이 끝났어요');
   await shot('11-closed');
 
+  // 마감까지 남은 날 배지
+  for (const [left, label, cls] of [[6, 'D-6', 'dday'], [5, 'D-5', 'dday yellow'], [3, 'D-3', 'dday yellow'], [2, 'D-2', 'dday red'], [1, 'D-1', 'dday red'], [0, 'D-DAY', 'dday red']]) {
+    s.setConfig('신청 마감', dayText(left));
+    await page.evaluate(() => localStorage.clear());
+    await page.reload();
+    await see('책을 골라 주세요');
+    assert.deepEqual(await page.$eval('.dday', e => [e.textContent, e.className]), [label, cls]);
+    if (left === 3 || left === 0) await shot(`dday${left}`);
+  }
+
   // 좁은 화면, 넓은 화면
   s.setConfig('신청 마감', dayText(5));
   for (const [w, hgt] of [[320, 640], [820, 1180], [1280, 800]]) {
