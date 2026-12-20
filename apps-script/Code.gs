@@ -166,7 +166,7 @@ function clearOldCovers_() {
 }
 
 /**
- * 표지는 이번 달 것으로 바꾸고, 처음 보는 책은 판매를 끈 채로 더한다.
+ * 표지는 이번 달 것으로 바꾸고, 처음 보는 책은 판매를 켠 채로 더한다.
  * 이미 있는 책의 가격과 판매 여부는 담당자가 정한 것이라 바꾸지 않고, 가격이 다르면 알려만 준다.
  */
 function importBooks_() {
@@ -212,13 +212,13 @@ function importBooks_() {
   if (fresh.length) {
     sh.getRange(last + 1, 5, fresh.length, 1).insertCheckboxes();
     sh.getRange(last + 1, 3, fresh.length, 1).setNumberFormat('#,##0');
-    sh.getRange(last + 1, 1, fresh.length, 5).setValues(fresh.map(function (b) { return [b.name, b.target, b.price, b.cover, false]; }));
+    sh.getRange(last + 1, 1, fresh.length, 5).setValues(fresh.map(function (b) { return [b.name, b.target, b.price, b.cover, true]; }));
   }
   CacheService.getScriptCache().remove('raw');
   PropertiesService.getScriptProperties().setProperty('imported', season);
 
   var msg = [season + ' 표지를 ' + (updated + fresh.length) + '권 넣었어요.'];
-  if (fresh.length) msg.push('새로 더한 책 ' + fresh.length + '권은 판매가 꺼져 있어요. 신청받을 책의 판매 칸을 켜 주세요.');
+  if (fresh.length) msg.push('새로 더한 책 ' + fresh.length + '권은 바로 신청받아요. 받지 않을 책은 판매 칸을 꺼 주세요.');
   if (priceDiff.length) msg.push('쇼핑몰과 가격이 다른 책: ' + priceDiff.join(', '));
   if (gone.length) msg.push('이번 달에 찾지 못한 책: ' + gone.join(', '));
   return msg.join('\n');

@@ -33,19 +33,20 @@ beforeEach(() => {
 test('월호를 바꾸면 그 달 책만 가져오고 예시 책을 지운다', () => {
   assert.match(editSeason('2027년 1월호'), /2권 넣었어요/);
   assert.deepEqual(books(), [
-    [NAME, '장년층을 위한 묵상지', 3600, cover(101), false],
-    ['청년 큐티인(Young)', '청년층을 위한 묵상지', 3600, cover(102), false],
+    [NAME, '장년층을 위한 묵상지', 3600, cover(101), true],
+    ['청년 큐티인(Young)', '청년층을 위한 묵상지', 3600, cover(102), true],
   ]);
-  assert.equal(s.get().books.length, 0);
+  assert.equal(s.get().books.length, 2);
 });
 test('다음 달에는 표지만 바뀌고 판매와 가격은 남는다', () => {
   editSeason('2026년 12월호');
-  find(NAME)[4] = true;
+  s.sheets.get('책 목록').cells.find(r => r[0] === '청년 큐티인(Young)')[4] = false;
   const row = s.sheets.get('책 목록').cells.find(r => r[0] === NAME);
   row[4] = true; row[2] = 3000;
   const msg = editSeason('2027년 1월호');
   assert.deepEqual(find(NAME), [NAME, '장년층을 위한 묵상지', 3000, cover(101), true]);
   assert.equal(books().length, 2);
+  assert.equal(find('청년 큐티인(Young)')[4], false);
   assert.match(msg, /가격이 다른 책: 큐티인\(작은글씨\)/);
   assert.equal(s.get().books[0].cover, cover(101));
 });
