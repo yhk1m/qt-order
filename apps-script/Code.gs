@@ -38,6 +38,7 @@ function onEdit() {
 
 /** 없는 시트만 만든다. 이미 있는 시트는 건드리지 않으므로 다시 눌러도 된다 */
 function setup() {
+  askScopes_();
   var ss = SpreadsheetApp.getActive();
   ss.setSpreadsheetTimeZone(TZ);
 
@@ -113,7 +114,13 @@ function makeSheet_(ss, name, head, fill) {
 
 /** 메뉴에서 누를 때 */
 function importBooks() {
+  askScopes_();
   SpreadsheetApp.getUi().alert('이번 달 책 불러오기', importSafely_(), SpreadsheetApp.getUi().ButtonSet.OK);
+}
+
+/** 권한 창에서 빼놓고 허용한 것이 있으면 여기서 멈추고 다시 묻는다. 허용한 뒤 한 번 더 실행한다 */
+function askScopes_() {
+  ScriptApp.requireAllScopes(ScriptApp.AuthMode.FULL);
 }
 
 /** 월호를 바꾸면 신청 날짜와 책을, 매달 날짜를 바꾸면 신청 날짜를 맞춘다. '처음 설정하기'가 트리거로 걸어 둔다 */
@@ -141,6 +148,9 @@ function importSafely_() {
   } catch (err) {
     if (!err.code) console.error(err);
     if (err.code !== 'season' && err.code !== 'setup') clearOldCovers_();
+    if (!err.code && /auth\/|권한|permission|authorization/i.test(String(err.message))) {
+      return '구글 권한이 빠져 있어요. Apps Script에서 setup을 실행하고 권한을 모두 허용해 주세요.';
+    }
     return err.code ? err.message : '큐티엠 쇼핑몰에서 책을 읽지 못했어요. 잠시 뒤 이번 달 책 불러오기를 눌러 주세요.';
   }
 }

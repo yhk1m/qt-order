@@ -61,8 +61,9 @@ export function makeServer(today) {
     CacheService: { getScriptCache: () => ({ get: k => cache.get(k) ?? null, put: (k, v) => cache.set(k, v), remove: k => cache.delete(k) }) },
     LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock() {} }) },
     Utilities: { formatDate: fmt },
-    UrlFetchApp: { fetch: () => ({ getResponseCode: () => shop.code, getContentText: () => shop.html }) },
+    UrlFetchApp: { fetch: () => shop.error ? (() => { throw new Error(shop.error); })() : ({ getResponseCode: () => shop.code, getContentText: () => shop.html }) },
     ScriptApp: {
+      AuthMode: { FULL: 'FULL' }, requireAllScopes() {},
       getProjectTriggers: () => triggers.map(f => ({ getHandlerFunction: () => f })),
       newTrigger(f) {
         const t = { create: () => triggers.push(f) };

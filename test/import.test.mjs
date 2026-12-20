@@ -57,6 +57,9 @@ test('아직 안 올라온 월호나 쇼핑몰 오류면 지난 표지만 비우
   assert.match(editSeason('2027년 1월호'), /읽지 못했어요/);
   s.shop.code = 503;
   assert.match(editSeason('2027년 1월호'), /읽지 못했어요/);
+  s.shop.error = 'UrlFetchApp.fetch을(를) 호출할 수 있는 권한이 없습니다';
+  assert.match(editSeason('2027년 1월호'), /구글 권한이 빠져 있어요/);
+  s.shop.error = '';
   assert.match(editSeason('이번 달'), /처럼 적어 주세요/);
   assert.equal(JSON.stringify(books()), before);
 });
