@@ -65,6 +65,19 @@ label.book:has(input:focus-visible) { outline: 2px solid var(--focus); outline-o
 .dots i:nth-child(3) { animation-delay: 0.4s; }
 @keyframes dot { from { opacity: 0.25; } }
 
+/* 고른 책 요약 */
+.picked { margin-top: var(--sp-4); padding: var(--sp-2) var(--sp-4) var(--sp-3); border-radius: var(--r-card); background: var(--accent-weak); }
+.picked-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); }
+.picked h2 { font-size: var(--fs-body); }
+.picked ul { display: grid; gap: var(--sp-2); margin: 0; padding: 0; list-style: none; }
+.picked li { display: flex; align-items: center; gap: var(--sp-3); }
+.picked .cover { width: 1.75rem; height: 2.5rem; border-radius: 4px; background: var(--surface); }
+.picked .cover svg { width: 1rem; }
+.picked-name { flex: 1; min-width: 0; line-height: 1.35; }
+.picked b { flex: none; font-variant-numeric: tabular-nums; }
+.picked-btn { display: inline-flex; align-items: center; min-height: var(--touch); padding: 0; border: 0; background: none; font: inherit; font-size: var(--fs-small); font-weight: var(--fw-semibold); color: var(--accent-text); text-decoration: none; cursor: pointer; }
+.after-picked { margin-top: var(--sp-3); }
+
 /* 양식 */
 .form { display: grid; gap: var(--sp-6); margin-top: var(--sp-6); }
 .field { display: grid; gap: var(--sp-2); }

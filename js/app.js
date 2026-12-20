@@ -73,7 +73,7 @@
 
   function picks() {
     const qty = draft.qty[draft.kind];
-    return catalog.books.filter(b => qty[b.name] > 0).map(b => ({ name: b.name, qty: qty[b.name], price: b.price }));
+    return catalog.books.filter(b => qty[b.name] > 0).map(b => ({ name: b.name, qty: qty[b.name], price: b.price, cover: b.cover }));
   }
   const sum = list => list.reduce((s, i) => ({ count: s.count + i.qty, total: s.total + i.qty * i.price }), { count: 0, total: 0 });
   // 저장해 둔 목록을 먼저 보여 줄 때도 마감이 지났으면 닫힌 것으로 본다
@@ -299,6 +299,14 @@
   }
 
   /* ---------- 2. 신청자 적기 ---------- */
+  // 고른 책 요약. 5종이 넘으면 3종만 보이고 나머지는 펼쳐 본다
+  function pickedBox(items, count) {
+    const row = i => h('li', null, cover(i), h('span', { class: 'picked-name' }, i.name), h('b', null, `${i.qty}권`));
+    const list = h('ul', null, (items.length > 4 ? items.slice(0, 3) : items).map(row));
+    const more = items.length > 4 && h('button', { type: 'button', class: 'picked-btn', onclick: () => { list.append(...items.slice(3).map(row)); more.remove(); } }, `${items.length - 3}종 더 보기`);
+    return h('section', { class: 'picked', 'aria-label': '고른 책' },
+      h('div', { class: 'picked-head' }, h('h2', null, `고른 책 ${count}권`), h('a', { class: 'picked-btn', href: '#/' }, '책 바꾸기')), list, more);
+  }
   function viewInfo() {
     const c = catalog, items = picks(), s = sum(items), home = draft.kind === '가정';
     const who = whoFields(home ? '대표자 이름' : '이름', '입금할 때도 이 이름으로 보내 주세요');
@@ -354,8 +362,8 @@
 
     paint(true,
       h('h1', null, home ? '대표자가 누구인가요?' : '누가 신청하나요?'),
-      h('p', { class: 'sub' }, items.map(i => `${i.name} ${i.qty}권`).join(', ')),
-      s.total > 0 && h('p', { class: 'notice' }, '신청하면 바로 입금 계좌를 알려 드려요'),
+      pickedBox(items, s.count),
+      s.total > 0 && h('p', { class: 'hint after-picked' }, '신청하면 바로 입금 계좌를 알려 드려요'),
       h('form', { class: 'form', novalidate: true, onsubmit: submit },
         who.els, group && group.el,
         h('div', { class: 'agree-box' }, h('label', { class: 'agree' }, agree, '개인정보 안내에 동의해요'), c.privacy && h('p', { class: 'agree-tx' }, c.privacy), agreeErr),

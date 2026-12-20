@@ -88,6 +88,7 @@ try {
   await press('신청자 적으러 가기');
   await see('대표자가 누구인가요?');
   await see('신청하면 바로 입금 계좌를 알려 드려요');
+  await see('고른 책 3권');
   await press('신청하기');
   await see('이름을 적어 주세요');
   await shot('4-errors');
