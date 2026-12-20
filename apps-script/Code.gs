@@ -12,6 +12,12 @@ var BOOK_HEAD = ['책 이름', '대상', '가격', '표지 주소', '판매'];
 var MAX_QTY = 50;
 var SHOP_HOST = 'https://www.qtm.or.kr/';
 var SHOP_URL = SHOP_HOST + 'shop/list.php?ca_id=30';   // 큐티엠 쇼핑몰 정기간행물 목록
+var AUTO_ROWS = [
+  ['자동 넘기기', '켬', '켬이면 매달 시작일에 다음 달 월호로 저절로 넘어가요. 멈추려면 끔'],
+  ['매달 시작일', '10', '다음 달 책 신청을 받기 시작하는 날'],
+  ['매달 마감일', '25', '이날 밤 12시까지 받아요'],
+  ['다른 마감일', '2월 23일', '그 달만 마감이 다를 때. 여러 달은 2월 23일, 9월 20일처럼 적어요']
+];
 var SAMPLE_BOOKS = [
   ['예시 장년 QT', '장년', 5000, '', true],
   ['예시 청소년 QT', '중고등부', 4500, '', true],
@@ -89,9 +95,10 @@ function setup() {
     sh.setColumnWidth(2, 140);
   });
 
-  addSeasonTrigger_(ss);
+  var note = addAutoRows_() ? applyPeriod_() : '';
+  addTriggers_(ss);
   CacheService.getScriptCache().remove('raw');
-  ss.toast('시트를 준비했어요. 설정을 바꾸고 이번 달 책 불러오기를 눌러 주세요.', 'QT 신청', 8);
+  ss.toast('시트를 준비했어요. ' + note + ' 설정을 확인하고 이번 달 책 불러오기를 눌러 주세요.', 'QT 신청', 8);
 }
 
 function makeSheet_(ss, name, head, fill) {
@@ -109,18 +116,23 @@ function importBooks() {
   SpreadsheetApp.getUi().alert('이번 달 책 불러오기', importSafely_(), SpreadsheetApp.getUi().ButtonSet.OK);
 }
 
-/** 설정 시트의 월호를 바꾸면 저절로 불러온다. '처음 설정하기'가 트리거로 걸어 둔다 */
+/** 월호를 바꾸면 신청 날짜와 책을, 매달 날짜를 바꾸면 신청 날짜를 맞춘다. '처음 설정하기'가 트리거로 걸어 둔다 */
 function onSeasonEdit(e) {
   var sh = e.range.getSheet();
   if (sh.getName() !== SHEET.config || e.range.getColumn() > 2) return;
   var touched = sh.getRange(e.range.getRow(), 1, e.range.getNumRows(), 1).getValues();
-  if (!touched.some(function (r) { return String(r[0]).trim() === '월호'; })) return;
-  SpreadsheetApp.getActive().toast(importSafely_(), '이번 달 책 불러오기', 15);
+  touched = touched.map(function (r) { return String(r[0]).trim(); });
+  var season = touched.indexOf('월호') >= 0;
+  if (!season && !touched.some(function (k) { return ['매달 시작일', '매달 마감일', '다른 마감일'].indexOf(k) >= 0; })) return;
+  var msg = applyPeriod_();
+  if (season) msg += '\n' + importSafely_();
+  SpreadsheetApp.getActive().toast(msg, 'QT 신청', 15);
 }
 
-function addSeasonTrigger_(ss) {
-  var has = ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === 'onSeasonEdit'; });
-  if (!has) ScriptApp.newTrigger('onSeasonEdit').forSpreadsheet(ss).onEdit().create();
+function addTriggers_(ss) {
+  var has = ScriptApp.getProjectTriggers().map(function (t) { return t.getHandlerFunction(); });
+  if (has.indexOf('onSeasonEdit') < 0) ScriptApp.newTrigger('onSeasonEdit').forSpreadsheet(ss).onEdit().create();
+  if (has.indexOf('dailyCheck') < 0) ScriptApp.newTrigger('dailyCheck').timeBased().everyDays(1).atHour(0).inTimezone(TZ).create();
 }
 
 function importSafely_() {
@@ -128,8 +140,19 @@ function importSafely_() {
     return importBooks_();
   } catch (err) {
     if (!err.code) console.error(err);
-    return err.code ? err.message : '큐티엠 쇼핑몰에서 책을 읽지 못했어요. 책 목록은 그대로 두었어요. 잠시 뒤 다시 눌러 주세요.';
+    if (err.code !== 'season' && err.code !== 'setup') clearOldCovers_();
+    return err.code ? err.message : '큐티엠 쇼핑몰에서 책을 읽지 못했어요. 잠시 뒤 이번 달 책 불러오기를 눌러 주세요.';
   }
+}
+
+/** 새 월호 책을 아직 못 불러왔으면 지난달 표지가 이번 달 책처럼 보이지 않게 비운다. 직접 붙인 표지는 둔다 */
+function clearOldCovers_() {
+  if (PropertiesService.getScriptProperties().getProperty('imported') === config_().text['월호']) return;
+  var sh = sheet_(SHEET.books);
+  sh.getDataRange().getValues().forEach(function (r, i) {
+    if (i && String(r[3]).indexOf(SHOP_HOST) === 0) sh.getRange(i + 1, 4).setValue('');
+  });
+  CacheService.getScriptCache().remove('raw');
 }
 
 /**
@@ -138,16 +161,16 @@ function importSafely_() {
  */
 function importBooks_() {
   CacheService.getScriptCache().remove('raw');
-  var season = readRaw_(false).season;
-  var ym = season.match(/(\d{4})\D+(\d{1,2})/);
+  var season = config_().text['월호'] || '';
+  var ym = season_(season);
   if (!ym) fail_('season', '설정 시트의 월호를 2027년 1월호처럼 적어 주세요.');
 
   var res = UrlFetchApp.fetch(SHOP_URL, { muteHttpExceptions: true });
   if (res.getResponseCode() !== 200) throw new Error('쇼핑몰 응답 ' + res.getResponseCode());
   var all = parseShop_(res.getContentText('UTF-8'));
   if (!all.length) throw new Error('쇼핑몰 화면 구조가 바뀜');
-  var found = all.filter(function (b) { return b.year === Number(ym[1]) && b.month === Number(ym[2]); });
-  if (!found.length) fail_('notyet', season + '가 아직 쇼핑몰에 없어요. 책 목록은 그대로 두었어요.');
+  var found = all.filter(function (b) { return b.year === ym.year && b.month === ym.month; });
+  if (!found.length) fail_('notyet', season + '가 아직 쇼핑몰에 없어요. 자동 넘기기가 켜져 있으면 날마다 다시 찾아봐요.');
 
   var sh = sheet_(SHEET.books);
   // 처음 설정이 넣어 둔 예시 책은 지운다
@@ -182,6 +205,7 @@ function importBooks_() {
     sh.getRange(last + 1, 1, fresh.length, 5).setValues(fresh.map(function (b) { return [b.name, b.target, b.price, b.cover, false]; }));
   }
   CacheService.getScriptCache().remove('raw');
+  PropertiesService.getScriptProperties().setProperty('imported', season);
 
   var msg = [season + ' 표지를 ' + (updated + fresh.length) + '권 넣었어요.'];
   if (fresh.length) msg.push('새로 더한 책 ' + fresh.length + '권은 판매가 꺼져 있어요. 신청받을 책의 판매 칸을 켜 주세요.');
@@ -214,6 +238,90 @@ function parseShop_(page) {
 function plain_(s) {
   return s.replace(/<[^>]*>/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#0?39;/g, "'")
     .replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
+}
+
+/* ---------- 매달 저절로 넘기기 ---------- */
+
+/** 날마다 0시에서 1시 사이에 돈다. 시작일이 되면 다음 달 월호로 넘기고, 책을 아직 못 불러왔으면 다시 해 본다 */
+function dailyCheck() {
+  var conf = config_().text;
+  if (conf['자동 넘기기'] !== '켬') return;
+  var today = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd').split('-').map(Number);
+  var next = today[1] === 12 ? { year: today[0] + 1, month: 1 } : { year: today[0], month: today[1] + 1 };
+  var now = season_(conf['월호']);
+  var period = period_(next, conf);
+  var day = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd');
+  var ahead = !now || next.year * 12 + next.month > now.year * 12 + now.month;
+  if (ahead && period && day >= period.open && day <= period.close) {
+    withLock_(function () {
+      setConfig_('월호', next.year + '년 ' + next.month + '월호');
+      setConfig_('신청 시작', period.open);
+      setConfig_('신청 마감', period.close);
+    });
+  }
+  if (PropertiesService.getScriptProperties().getProperty('imported') !== config_().text['월호']) console.log(importSafely_());
+}
+
+function season_(text) {
+  var m = String(text || '').match(/(\d{4})\D+(\d{1,2})/);
+  return m && Number(m[2]) >= 1 && Number(m[2]) <= 12 ? { year: Number(m[1]), month: Number(m[2]) } : null;
+}
+
+/** 그 월호를 신청받는 날짜. 1월호는 12월에 받는다. 날짜를 정할 수 없으면 null */
+function period_(season, conf) {
+  var year = season.month === 1 ? season.year - 1 : season.year;
+  var month = season.month === 1 ? 12 : season.month - 1;
+  var first = parseInt(conf['매달 시작일'], 10), last = parseInt(conf['매달 마감일'], 10);
+  var rule = /(\d{1,2})\s*월\s*(\d{1,2})\s*일/g, m;
+  while ((m = rule.exec(conf['다른 마감일'] || ''))) if (Number(m[1]) === month) last = Number(m[2]);
+  var end = new Date(Date.UTC(year, month, 0)).getUTCDate();   // 그달의 마지막 날
+  last = Math.min(last, end);
+  if (!(first >= 1 && first <= last)) return null;
+  var text = function (d) { return year + '-' + ('0' + month).slice(-2) + '-' + ('0' + d).slice(-2); };
+  return { open: text(first), close: text(last) };
+}
+
+/** 지금 월호에 맞춰 신청 시작과 마감을 다시 적는다 */
+function applyPeriod_() {
+  var conf = config_().text, now = season_(conf['월호']);
+  var period = now && period_(now, conf);
+  if (!period) return '신청 날짜를 정하지 못했어요. 월호와 매달 시작일, 마감일을 확인해 주세요.';
+  setConfig_('신청 시작', period.open);
+  setConfig_('신청 마감', period.close);
+  return '신청 기간을 ' + period.open + '부터 ' + period.close + '까지로 맞췄어요.';
+}
+
+/** 설정 시트를 { text: 보이는 글자, value: 원래 값, row: 줄 번호 }로 읽는다 */
+function config_() {
+  var range = sheet_(SHEET.config).getDataRange();
+  var values = range.getValues(), shown = range.getDisplayValues();
+  var out = { text: {}, value: {}, row: {} };
+  for (var i = 1; i < values.length; i++) {
+    var key = String(shown[i][0]).trim();
+    out.text[key] = String(shown[i][1]).trim();
+    out.value[key] = values[i][1];
+    out.row[key] = i + 1;
+  }
+  return out;
+}
+
+function setConfig_(key, value) {
+  var row = config_().row[key];
+  if (!row) fail_('setup', '설정 시트에 ' + key + ' 줄이 없어요.');
+  sheet_(SHEET.config).getRange(row, 2).setNumberFormat('@').setValue(value);
+  CacheService.getScriptCache().remove('raw');
+}
+
+/** 예전 코드로 만든 설정 시트에 새로 생긴 줄을 더한다 */
+function addAutoRows_() {
+  var sh = sheet_(SHEET.config), has = config_().row, added = false;
+  AUTO_ROWS.forEach(function (r) {
+    if (has[r[0]]) return;
+    var line = sh.getLastRow() + 1;
+    sh.getRange(line, 1, 1, 3).setNumberFormat('@').setValues([r]);
+    added = true;
+  });
+  return added;
 }
 
 /* ---------- 웹에서 부르는 곳 ---------- */
@@ -271,14 +379,7 @@ function readRaw_(useCache) {
   var hit = useCache && cache.get('raw');
   if (hit) return JSON.parse(hit);
 
-  var range = sheet_(SHEET.config).getDataRange();
-  var values = range.getValues(), shown = range.getDisplayValues();
-  var conf = {}, dates = {};
-  for (var i = 1; i < values.length; i++) {
-    var key = String(shown[i][0]).trim();
-    conf[key] = String(shown[i][1]).trim();
-    dates[key] = values[i][1];
-  }
+  var read = config_(), conf = read.text, dates = read.value;
   var seen = {};
   var books = sheet_(SHEET.books).getDataRange().getValues().slice(1).map(function (r) {
     return {

@@ -349,6 +349,7 @@
     paint(true,
       h('h1', null, home ? '대표자가 누구인가요?' : '누가 신청하나요?'),
       h('p', { class: 'sub' }, items.map(i => `${i.name} ${i.qty}권`).join(', ')),
+      s.total > 0 && h('p', { class: 'notice' }, '신청하면 바로 입금 계좌를 알려 드려요'),
       h('form', { class: 'form', novalidate: true, onsubmit: submit },
         who.els, group && group.el,
         h('div', { class: 'agree-box' }, h('label', { class: 'agree' }, agree, '개인정보 안내에 동의해요'), c.privacy && h('p', { class: 'agree-tx' }, c.privacy), agreeErr),

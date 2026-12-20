@@ -36,8 +36,8 @@ class Sheet {
   setFrozenRows() {} setColumnWidth() {} hideColumns() {}
 }
 
-export function makeServer() {
-  const sheets = new Map(), cache = new Map(), triggers = [], toasts = [], shop = { code: 200, html: '' };
+export function makeServer(today) {
+  const sheets = new Map(), cache = new Map(), props = new Map(), clock = { now: null }, triggers = [], toasts = [], shop = { code: 200, html: '' };
   const ss = {
     getSheetByName: n => sheets.get(n) ?? null,
     insertSheet: n => { const s = new Sheet(n); sheets.set(n, s); return s; },
@@ -47,8 +47,16 @@ export function makeServer() {
     const k = new Date(d.getTime() + 9 * 36e5).toISOString();
     return p.replace('yyyy', k.slice(0, 4)).replace('yy', k.slice(2, 4)).replace('MM', k.slice(5, 7)).replace('dd', k.slice(8, 10)).replace('HH', k.slice(11, 13)).replace('mm', k.slice(14, 16));
   };
+  // 시험에서 오늘 날짜를 바꿀 수 있는 시계
+  class Clock extends Date {
+    constructor(...a) { super(...(a.length ? a : [Clock.now()])); }
+    static now() { return clock.now ?? Date.now(); }
+  }
+  const setToday = d => { clock.now = d ? Date.parse(`${d}T00:30:00+09:00`) : null; };
+  setToday(today);
   const ctx = vm.createContext({
-    console, Date,
+    console: { log() {}, error() {} }, Date: Clock,
+    PropertiesService: { getScriptProperties: () => ({ getProperty: k => props.get(k) ?? null, setProperty: (k, v) => props.set(k, v) }) },
     SpreadsheetApp: { getActive: () => ss, flush() {} },
     CacheService: { getScriptCache: () => ({ get: k => cache.get(k) ?? null, put: (k, v) => cache.set(k, v), remove: k => cache.delete(k) }) },
     LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock() {} }) },
@@ -56,14 +64,19 @@ export function makeServer() {
     UrlFetchApp: { fetch: () => ({ getResponseCode: () => shop.code, getContentText: () => shop.html }) },
     ScriptApp: {
       getProjectTriggers: () => triggers.map(f => ({ getHandlerFunction: () => f })),
-      newTrigger: f => ({ forSpreadsheet: () => ({ onEdit: () => ({ create: () => triggers.push(f) }) }) }),
+      newTrigger(f) {
+        const t = { create: () => triggers.push(f) };
+        for (const k of ['forSpreadsheet', 'onEdit', 'timeBased', 'everyDays', 'atHour', 'inTimezone']) t[k] = () => t;
+        return t;
+      },
     },
     ContentService: { MimeType: { JSON: 'json' }, createTextOutput: t => ({ text: t, setMimeType() { return this; } }) },
   });
   vm.runInContext(source, ctx);
   ctx.setup();
   return {
-    sheets, ctx, shop, triggers, toasts,
+    sheets, ctx, shop, triggers, toasts, setToday,
+    config: key => sheets.get('설정').cells.find(r => r[0] === key)?.[1],
     get: () => JSON.parse(ctx.doGet().text),
     post: body => JSON.parse(ctx.doPost({ postData: { contents: typeof body === 'string' ? body : JSON.stringify(body) } }).text),
     /** 담당자가 설정 시트를 고친 것처럼 */

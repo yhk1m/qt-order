@@ -49,9 +49,9 @@ test('다음 달에는 표지만 바뀌고 판매와 가격은 남는다', () =>
   assert.match(msg, /가격이 다른 책: 큐티인\(작은글씨\)/);
   assert.equal(s.get().books[0].cover, cover(101));
 });
-test('아직 안 올라온 월호나 쇼핑몰 오류면 목록을 그대로 둔다', () => {
+test('아직 안 올라온 월호나 쇼핑몰 오류면 지난 표지만 비우고 나머지는 둔다', () => {
   editSeason('2027년 1월호');
-  const before = JSON.stringify(books());
+  const before = JSON.stringify(books().map(r => [r[0], r[1], r[2], '', r[4]]));
   assert.match(editSeason('2027년 2월호'), /아직 쇼핑몰에 없어요/);
   s.shop.html = '<html>점검 중</html>';
   assert.match(editSeason('2027년 1월호'), /읽지 못했어요/);
@@ -72,10 +72,67 @@ test('이번 달에 없는 책은 지난 표지를 비우고, 직접 붙인 표�
   assert.equal(find('청년 큐티인(Young)')[3], '');
   assert.equal(find('직접 넣은 책')[3], 'https://example.com/a.jpg');
 });
+test('매달 시작일에 다음 달로 넘어가고, 책이 늦게 올라오면 날마다 다시 찾는다', () => {
+  s = makeServer('2026-12-20');
+  s.shop.html = page(adult(jan), adult(dec));
+  s.ctx.dailyCheck();
+  assert.deepEqual(['월호', '신청 시작', '신청 마감'].map(s.config), ['2027년 1월호', '2026-12-10', '2026-12-25']);
+  assert.equal(find(NAME)[3], cover(101));
+
+  s.setToday('2027-01-09');
+  s.ctx.dailyCheck();
+  assert.equal(s.config('월호'), '2027년 1월호');
+  s.setToday('2027-01-10');
+  s.ctx.dailyCheck();
+  assert.deepEqual(['월호', '신청 시작', '신청 마감'].map(s.config), ['2027년 2월호', '2027-01-10', '2027-01-25']);
+  assert.equal(s.get().status, 'open');
+  assert.equal(find(NAME)[3], '');
+  s.shop.html = page(adult(jan), item('큐티인(QTIN)(작은글씨) 2027년 02월호', 111, '3,600', '4,000', '장년'));
+  s.setToday('2027-01-11');
+  s.ctx.dailyCheck();
+  assert.equal(find(NAME)[3], cover(111));
+
+  s.setToday('2027-02-10');
+  s.ctx.dailyCheck();
+  assert.deepEqual(['월호', '신청 마감'].map(s.config), ['2027년 3월호', '2027-02-23']);
+});
+test('담당자가 고친 날짜와 끈 자동 넘기기를 지킨다', () => {
+  s = makeServer('2026-12-12');
+  s.setConfig('신청 마감', '2026-12-29');
+  s.ctx.dailyCheck();
+  assert.equal(s.config('신청 마감'), '2026-12-29');
+  s.setConfig('자동 넘기기', '끔');
+  s.setToday('2027-01-12');
+  s.ctx.dailyCheck();
+  assert.equal(s.config('월호'), '2027년 1월호');
+});
+test('예전 코드로 만든 설정 시트에 새 줄을 더하고 이번 기간을 맞춘다', () => {
+  s = makeServer('2026-12-20');
+  const c = s.sheets.get('설정').cells;
+  c.splice(c.findIndex(r => r[0] === '자동 넘기기'), 4);
+  s.setConfig('신청 마감', '2026-12-29');
+  s.setConfig('은행', '진짜은행');
+  s.ctx.setup();
+  assert.equal(s.config('다른 마감일'), '2월 23일');
+  assert.deepEqual([s.config('신청 시작'), s.config('신청 마감'), s.config('은행')], ['2026-12-10', '2026-12-25', '진짜은행']);
+  s.setConfig('신청 마감', '2026-12-27');
+  s.ctx.setup();
+  assert.equal(s.config('신청 마감'), '2026-12-27');
+});
+test('매달 날짜를 이상하게 적으면 신청 기간을 바꾸지 않는다', () => {
+  s = makeServer('2026-12-20');
+  s.setConfig('매달 마감일', '5');
+  assert.match(s.ctx.applyPeriod_(), /정하지 못했어요/);
+  assert.equal(s.config('신청 마감'), '2026-12-25');
+  s.setConfig('매달 마감일', '31');
+  s.setConfig('월호', '2027년 5월호');
+  s.ctx.applyPeriod_();
+  assert.equal(s.config('신청 마감'), '2027-04-30');
+});
 test('월호가 아닌 칸을 고치면 불러오지 않고, 트리거는 하나만 건다', () => {
   const sh = s.sheets.get('설정'), row = sh.cells.findIndex(r => r[0] === '은행') + 1;
   s.ctx.onSeasonEdit({ range: { getSheet: () => sh, getColumn: () => 2, getRow: () => row, getNumRows: () => 1 } });
   assert.equal(s.toasts.length, 0);
   s.ctx.setup();
-  assert.deepEqual(s.triggers, ['onSeasonEdit']);
+  assert.deepEqual(s.triggers, ['onSeasonEdit', 'dailyCheck']);
 });
