@@ -66,6 +66,8 @@
   /* ---------- 상태 ---------- */
   const blank = () => ({ kind: '개인', qty: { 개인: {}, 가정: {} }, name: '', phone: '', group: '', agree: false, requestId: '', sent: '' });
   let draft = { ...blank(), ...(api.demo ? null : store.get('sessionStorage', DRAFT)) };
+  // 예전 화면에서 여러 권을 골라 둔 채로 다시 왔으면 첫 책만 남긴다
+  draft.qty.개인 = Object.fromEntries(Object.entries(draft.qty.개인).slice(0, 1));
   let catalog = null, stale = false, loadError = null, done = null, busy = false;
   const save = () => { if (!api.demo) store.set('sessionStorage', DRAFT, draft); };
 
@@ -188,12 +190,16 @@
       next.disabled = !s.count;
       save();
     }
-    function checkCard(b, qty) {
-      const box = h('input', { type: 'checkbox', checked: qty[b.name] > 0 });
+    // 개인은 전체에서 1권만 고른다
+    function pickCard(b, qty) {
+      const box = h('input', { type: 'radio', name: 'book', checked: qty[b.name] > 0 });
       const card = h('label', { class: 'book' }, cover(b), bookText(b), box);
-      const mark = () => card.classList.toggle('on', box.checked);
-      box.addEventListener('change', () => { if (box.checked) qty[b.name] = 1; else delete qty[b.name]; mark(); refresh(); });
-      mark();
+      card.classList.toggle('on', box.checked);
+      box.addEventListener('change', () => {
+        draft.qty.개인 = { [b.name]: 1 };
+        for (const el of list.children) el.classList.toggle('on', el === card);
+        refresh();
+      });
       return card;
     }
     function stepCard(b, qty) {
@@ -218,8 +224,8 @@
     }
     function drawList() {
       const one = draft.kind === '개인', qty = draft.qty[draft.kind];
-      tip.textContent = one ? '내가 볼 책을 1권씩 골라요' : '대표 한 사람이 가족 책을 모아서 신청해요';
-      list.replaceChildren(...c.books.map(b => (one ? checkCard : stepCard)(b, qty)));
+      tip.textContent = one ? '내가 볼 책을 1권 골라요' : '대표 한 사람이 가족 책을 모아서 신청해요';
+      list.replaceChildren(...c.books.map(b => (one ? pickCard : stepCard)(b, qty)));
       refresh();
     }
     const kinds = h('div', { class: 'dt-seg mode', role: 'radiogroup', 'aria-label': '신청 단위' }, ['개인', '가정'].map(k =>

@@ -44,7 +44,7 @@ test('같은 요청을 두 번 보내도 한 건만 저장한다', () => {
 test('잘못된 신청은 저장하지 않는다', () => {
   const cases = [
     [{ total: 1 }, 'changed'], [{ season: '옛날' }, 'changed'], [{ items: [] }, 'input'], [{ agree: false }, 'input'], [{ group: '없는 곳' }, 'input'],
-    [{ kind: '개인' }, 'input'], [{ phone: '123' }, 'input'], [{ name: ' ' }, 'input'], [{ requestId: '' }, 'bad'],
+    [{ kind: '개인' }, 'input'], [{ kind: '개인', items: [{ name: '예시 장년 QT', qty: 1 }, { name: '예시 어린이 QT', qty: 1 }], total: 9000 }, 'input'], [{ phone: '123' }, 'input'], [{ name: ' ' }, 'input'], [{ requestId: '' }, 'bad'],
     [{ items: [{ name: '없는 책', qty: 1 }] }, 'changed'], [{ items: [{ name: '예시 장년 QT', qty: -1 }] }, 'input'], [{ items: [{ name: '예시 장년 QT', qty: 1.5 }] }, 'input'],
     [{ items: [{ name: '예시 장년 QT', qty: 1 }, { name: '예시 장년 QT', qty: 1 }], total: 10000 }, 'changed'],
   ];

@@ -483,14 +483,14 @@ function order_(body) {
     var name = String(w && w.name), qty = Number(w && w.qty);
     var book = raw.books.filter(function (b) { return b.name === name; })[0];
     if (!book || picked['b:' + name]) fail_('changed', '책 목록이 바뀌었어요. 책을 다시 확인해 주세요');
-    var max = kind === '개인' ? 1 : MAX_QTY;
-    if (!(qty >= 1 && qty <= max && Math.floor(qty) === qty)) fail_('input', '권수를 다시 확인해 주세요');
+    if (!(qty >= 1 && qty <= MAX_QTY && Math.floor(qty) === qty)) fail_('input', '권수를 다시 확인해 주세요');
     picked['b:' + name] = true;
     items.push({ name: name, qty: qty, price: book.price });
     count += qty;
     total += qty * book.price;
   });
   if (!items.length) fail_('input', '볼 책을 골라 주세요');
+  if (kind === '개인' && count !== 1) fail_('input', '개인은 1권만 신청할 수 있어요. 여러 권은 가정으로 신청해 주세요');
   if (Number(body.total) !== total) fail_('changed', '책값이 바뀌었어요. 합계를 다시 확인해 주세요');
 
   var now = new Date();

@@ -26,7 +26,8 @@ const server = http.createServer(async (req, res) => {
     await new Promise(r => setTimeout(r, delay));
     if (down) return req.socket.destroy();
     const out = req.method === 'POST' ? s.post(body) : s.get();
-    if (loseReply && req.method === 'POST') { loseReply = false; return req.socket.destroy(); }
+    // 소켓을 끊으면 크롬이 알아서 다시 보내 버리므로, 저장한 뒤 엉뚱한 답을 준다
+    if (loseReply && req.method === 'POST') { loseReply = false; return res.end('<html>502</html>'); }
     return res.end(JSON.stringify(out));
   }
   if (p === '/js/config.js') return res.end("window.QT_API = '/api';");
@@ -53,7 +54,8 @@ try {
     await new Promise(r => setTimeout(r, 300));
     await page.screenshot({ path: path.join(shots, `${name}.png`) });
   };
-  const see = t => page.waitForFunction(x => document.getElementById('app').innerText.includes(x), { timeout: 8000 }, t);
+  const see = t => page.waitForFunction(x => document.getElementById('app').innerText.includes(x), { timeout: 8000 }, t)
+    .catch(async () => { throw new Error(`"${t}"가 안 보임. 지금 화면:\n${await text()}`); });
   const tap = async el => {
     await el.evaluate(x => x.closest('.bar, dialog') || x.scrollIntoView({ block: 'center' }));
     await el.click();
@@ -71,7 +73,10 @@ try {
   await see('책을 골라 주세요');
   delay = 400;
   assert.equal(await page.$eval('.bar button', b => b.disabled), true);
+  await press('예시 청소년 QT');
+  assert.match(await text(), /1권\s+4,500원/);
   await press('예시 장년 QT');
+  assert.equal((await page.$$('.book.on')).length, 1);
   await shot('2-personal');
   assert.match(await text(), /5,000원/);
 
