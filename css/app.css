@@ -1,6 +1,6 @@
 /* © 2026 김용현 */
 /* 어르신도 읽기 편하게 전체를 한 단계 크게 잡는다 (rem 기준 18px) */
-html { font-size: 112.5%; scroll-padding: 5rem 0 10rem; }
+html { font-size: 100%; scroll-padding: 5rem 0 10rem; }
 a { color: inherit; }
 p { margin: 0; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
@@ -34,7 +34,7 @@ h2 { font-size: var(--fs-body-lg); font-weight: var(--fw-bold); }
 label.book { cursor: pointer; }
 label.book:has(input:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
 .book.on { background: var(--accent-weak); border-color: var(--accent); }
-.cover { flex: none; width: 4rem; height: 5.5rem; border-radius: 6px; object-fit: cover; background: var(--gray-100); }
+.cover { flex: none; width: 3.5rem; height: 4.75rem; border-radius: 6px; object-fit: cover; background: var(--gray-100); }
 .cover-none { display: grid; place-items: center; color: var(--icon-muted); }
 .book-tx { flex: 1; min-width: 0; display: grid; gap: 2px; }
 .book-name { font-weight: var(--fw-semibold); font-size: var(--fs-body-lg); line-height: 1.4; }
@@ -57,7 +57,7 @@ label.book:has(input:focus-visible) { outline: 2px solid var(--focus); outline-o
 .bar-in { max-width: var(--content-max); margin-inline: auto; display: grid; gap: var(--sp-3); }
 .bar-sum { display: flex; justify-content: space-between; align-items: baseline; gap: var(--sp-3); color: var(--text); font-variant-numeric: tabular-nums; }
 .bar-sum b { font-size: var(--fs-title-s); color: var(--text-strong); }
-.dt-btn--l { white-space: normal; height: auto; min-height: var(--btn-h); }
+.dt-btn--l { white-space: normal; height: auto; min-height: 3rem; font-size: var(--fs-body-lg); }
 .dt-btn[aria-busy="true"] { pointer-events: none; }
 .dots { display: inline-flex; gap: 6px; }
 .dots i { width: 8px; height: 8px; border-radius: 50%; background: currentColor; animation: dot 0.6s var(--ease) infinite alternate; }
