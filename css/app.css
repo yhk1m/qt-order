@@ -25,7 +25,18 @@ h2 { font-size: var(--fs-body-lg); font-weight: var(--fw-bold); }
 
 /* 개인, 가정 고르기 */
 .mode { display: grid; margin-top: var(--sp-6); }
-.mode > label { min-height: var(--touch); }
+.mode > label { min-height: var(--touch); z-index: 1; }
+/* 고른 칸 뒤로 흰 면 하나가 미끄러져 옮겨 간다 */
+.mode { position: relative; isolation: isolate; }
+.mode::before {
+  content: ""; position: absolute; inset: 4px auto 4px 4px; width: calc(50% - 4px);
+  border-radius: 999px; background: var(--ctl-seg-on);
+  box-shadow: inset 0 0 0 1px var(--line), 0 1px 3px rgba(16, 24, 40, .08);
+  transition: transform var(--dur) cubic-bezier(.2, .8, .2, 1);
+}
+.mode:has(> label:nth-child(2) input:checked)::before { transform: translateX(100%); }
+.dt-seg.mode > label:has(input:checked) { background: transparent; box-shadow: none; }
+@media (prefers-reduced-motion: reduce) { .mode::before { transition: none; } }
 .mode-tip { color: var(--text-muted); margin-top: var(--sp-3); font-size: var(--fs-small); }
 
 /* 책 */
